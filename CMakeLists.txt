@@ -6,5 +6,7 @@ set (CMAKE_CXX_STANDARD 17)
 
 find_package(LLVM REQUIRED CONFIG)
 
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
 add_subdirectory(Optimizer)
 add_subdirectory(TestRunner)
