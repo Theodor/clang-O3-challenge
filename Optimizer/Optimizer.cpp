@@ -26,6 +26,7 @@
 #include <llvm/Transforms/Scalar/LoopRotation.h>
 #include <llvm/Transforms/Scalar/LoopSimplifyCFG.h>
 #include <llvm/Transforms/Scalar/SROA.h>
+#include <llvm/Transforms/Scalar/SimpleLoopUnswitch.h>
 #include <llvm/Transforms/Scalar/SimplifyCFG.h>
 #include <llvm/Transforms/Scalar/Sink.h>
 #include <llvm/Transforms/Utils/LoopSimplify.h>
@@ -103,11 +104,15 @@ bool Optimizer::optimizeIR() {
     LoopPassManager LPM;
 
     FPM.addPass(SROAPass(SROAOptions::ModifyCFG));
+    FPM.addPass(EarlyCSEPass(true));
     FPM.addPass(InstCombinePass());
+
     LPM.addPass(LoopRotatePass());
     LPM.addPass(LICMPass(LICMOptions()));
+    LPM.addPass(SimpleLoopUnswitchPass(true, true));
     FPM.addPass(createFunctionToLoopPassAdaptor(std::move(LPM), true));
     FPM.addPass(LoopVectorizePass());
+    FPM.addPass(SimplifyCFGPass());
 
     MPM.addPass(createModuleToFunctionPassAdaptor(std::move(FPM)));
   }
