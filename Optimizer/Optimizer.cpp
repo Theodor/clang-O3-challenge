@@ -1,4 +1,5 @@
 #include "Optimizer.h"
+#include "llvm/Analysis/CGSCCPassManager.h"
 
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/Module.h>
@@ -17,6 +18,7 @@
 #include <llvm/Support/raw_ostream.h>
 #include <llvm/Target/TargetMachine.h>
 #include <llvm/TargetParser/Host.h>
+#include <llvm/Transforms/IPO/Inliner.h>
 #include <llvm/Transforms/InstCombine/InstCombine.h>
 #include <llvm/Transforms/Scalar/ConstraintElimination.h>
 #include <llvm/Transforms/Scalar/EarlyCSE.h>
@@ -110,10 +112,12 @@ bool Optimizer::optimizeIR() {
     LPM.addPass(LoopRotatePass());
     LPM.addPass(LICMPass(LICMOptions()));
     LPM.addPass(SimpleLoopUnswitchPass(true, true));
+
     FPM.addPass(createFunctionToLoopPassAdaptor(std::move(LPM), true));
     FPM.addPass(LoopVectorizePass());
     FPM.addPass(SimplifyCFGPass());
 
+    MPM.addPass(createModuleToPostOrderCGSCCPassAdaptor(InlinerPass()));
     MPM.addPass(createModuleToFunctionPassAdaptor(std::move(FPM)));
   }
   MPM.addPass(VerifierPass());
