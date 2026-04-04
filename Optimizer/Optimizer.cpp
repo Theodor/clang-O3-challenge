@@ -103,20 +103,11 @@ bool Optimizer::optimizeIR() {
     LoopPassManager LPM;
 
     FPM.addPass(SROAPass(SROAOptions::ModifyCFG));
-    FPM.addPass(SimplifyCFGPass());
     FPM.addPass(InstCombinePass());
-    FPM.addPass(LoopSimplifyPass());
-
     LPM.addPass(LoopRotatePass());
     LPM.addPass(LICMPass(LICMOptions()));
     FPM.addPass(createFunctionToLoopPassAdaptor(std::move(LPM), true));
-
     FPM.addPass(LoopVectorizePass());
-    FPM.addPass(EarlyCSEPass(true));
-    FPM.addPass(InstCombinePass());
-    FPM.addPass(VectorCombinePass());
-    FPM.addPass(createFunctionToLoopPassAdaptor(std::move(LPM), true));
-    FPM.addPass(SimplifyCFGPass());
 
     MPM.addPass(createModuleToFunctionPassAdaptor(std::move(FPM)));
   }
