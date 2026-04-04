@@ -1,12 +1,5 @@
 #include "Optimizer.h"
 
-#include "llvm/ADT/Twine.h"
-#include "llvm/Transforms/IPO/ModuleInliner.h"
-#include "llvm/Transforms/Scalar/EarlyCSE.h"
-#include "llvm/Transforms/Scalar/IndVarSimplify.h"
-#include "llvm/Transforms/Scalar/LICM.h"
-#include "llvm/Transforms/Scalar/LoopUnrollPass.h"
-#include "llvm/Transforms/Vectorize/LoopVectorize.h"
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/Module.h>
 #include <llvm/IR/Verifier.h>
@@ -25,16 +18,19 @@
 #include <llvm/Target/TargetMachine.h>
 #include <llvm/TargetParser/Host.h>
 #include <llvm/Transforms/InstCombine/InstCombine.h>
-#include <llvm/Transforms/Scalar/GVN.h>
+#include <llvm/Transforms/Scalar/ConstraintElimination.h>
+#include <llvm/Transforms/Scalar/EarlyCSE.h>
+#include <llvm/Transforms/Scalar/IndVarSimplify.h>
 #include <llvm/Transforms/Scalar/LICM.h>
 #include <llvm/Transforms/Scalar/LoopPassManager.h>
 #include <llvm/Transforms/Scalar/LoopRotation.h>
 #include <llvm/Transforms/Scalar/LoopSimplifyCFG.h>
 #include <llvm/Transforms/Scalar/SROA.h>
-#include <llvm/Transforms/Scalar/SimpleLoopUnswitch.h>
 #include <llvm/Transforms/Scalar/SimplifyCFG.h>
 #include <llvm/Transforms/Scalar/Sink.h>
 #include <llvm/Transforms/Utils/LoopSimplify.h>
+#include <llvm/Transforms/Vectorize/LoopVectorize.h>
+#include <llvm/Transforms/Vectorize/VectorCombine.h>
 
 #include <optional>
 #include <string>
@@ -104,9 +100,23 @@ bool Optimizer::optimizeIR() {
   } else {
     /// TODO: Extend pipeline here (extend \c MPM).
     FunctionPassManager FPM;
+    LoopPassManager LPM;
+
     FPM.addPass(SROAPass(SROAOptions::ModifyCFG));
+    FPM.addPass(SimplifyCFGPass());
     FPM.addPass(InstCombinePass());
-    FPM.addPass(SinkingPass());
+    FPM.addPass(LoopSimplifyPass());
+
+    LPM.addPass(LoopRotatePass());
+    LPM.addPass(LICMPass(LICMOptions()));
+    FPM.addPass(createFunctionToLoopPassAdaptor(std::move(LPM), true));
+
+    FPM.addPass(LoopVectorizePass());
+    FPM.addPass(EarlyCSEPass(true));
+    FPM.addPass(InstCombinePass());
+    FPM.addPass(VectorCombinePass());
+    FPM.addPass(createFunctionToLoopPassAdaptor(std::move(LPM), true));
+    FPM.addPass(SimplifyCFGPass());
 
     MPM.addPass(createModuleToFunctionPassAdaptor(std::move(FPM)));
   }
