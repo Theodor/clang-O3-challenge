@@ -98,7 +98,6 @@ bool Optimizer::optimizeIR() {
       return false;
     }
   } else {
-    /// TODO: Extend pipeline here (extend \c MPM).
     FunctionPassManager FPM;
     LoopPassManager LPM;
 
