@@ -11,3 +11,4 @@ compile_commands.json
 llvm-loc
 *.ll
 !Benchmarks/*.ll
+.envrc
