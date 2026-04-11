@@ -91,7 +91,6 @@ bool Optimizer::optimizeIR() {
   ModulePassManager MPM;
 
   MPM.addPass(VerifierPass());
-
   if (O3) {
     if (auto Err = PB.parsePassPipeline(MPM, "default<O3>")) {
       errs() << toString(std::move(Err)) << "\n";
@@ -103,7 +102,6 @@ bool Optimizer::optimizeIR() {
 
     FPM.addPass(SROAPass(SROAOptions::ModifyCFG));
     FPM.addPass(EarlyCSEPass(true));
-    FPM.addPass(InstCombinePass());
 
     LPM.addPass(LoopRotatePass());
     LPM.addPass(LICMPass(LICMOptions()));
