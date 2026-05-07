@@ -4,7 +4,9 @@
 #include "llvm/Transforms/IPO/ModuleInliner.h"
 #include "llvm/Transforms/Scalar/EarlyCSE.h"
 #include "llvm/Transforms/Scalar/IndVarSimplify.h"
+
 #include "llvm/Transforms/Scalar/LICM.h"
+
 #include "llvm/Transforms/Scalar/LoopUnrollPass.h"
 #include "llvm/Transforms/Vectorize/LoopVectorize.h"
 #include <llvm/IR/LLVMContext.h>
@@ -26,8 +28,6 @@
 #include <llvm/TargetParser/Host.h>
 #include <llvm/Transforms/InstCombine/InstCombine.h>
 #include <llvm/Transforms/Scalar/GVN.h>
-#include <llvm/Transforms/Scalar/LICM.h>
-#include <llvm/Transforms/Scalar/LoopPassManager.h>
 #include <llvm/Transforms/Scalar/LoopRotation.h>
 #include <llvm/Transforms/Scalar/LoopSimplifyCFG.h>
 #include <llvm/Transforms/Scalar/SROA.h>
@@ -35,10 +35,10 @@
 #include <llvm/Transforms/Scalar/SimplifyCFG.h>
 #include <llvm/Transforms/Scalar/Sink.h>
 #include <llvm/Transforms/Utils/LoopSimplify.h>
-#include <llvm/Transforms/Scalar/LICM.h>
 
 #include <optional>
 #include <string>
+#include <llvm/Transforms/Scalar/GVN.h>
 
 using namespace llvm;
 using namespace opt;
@@ -50,7 +50,7 @@ using namespace opt;
 #define ERR_LLVM_INIT 4
 #define ERR_OPT 5
 
-static cl::opt<bool> Verbose("verbose", cl::init(false));
+static cl::opt<bool> Verbose("verbose", cl::init(true));
 
 static cl::alias VerboseAlias("v", cl::desc("alias for --verbose"),
                               cl::aliasopt(Verbose));
@@ -103,11 +103,24 @@ bool Optimizer::optimizeIR() {
       return false;
     }
   } else {
-    /// TODO: Extend pipeline here (extend \c MPM).
     FunctionPassManager FPM;
     FPM.addPass(SROAPass(SROAOptions::ModifyCFG));
-    FPM.addPass(InstCombinePass());
     FPM.addPass(SinkingPass());
+    // In a for-loop, multiple sign-extend of the same value, so I decided to try to add GVN
+    FPM.addPass(GVNPass()); // this increased performance (ops/sec) approx. by 30% under my conditions: 6427 > 8370
+
+    LoopPassManager LPM;
+    LPM.addPass(LoopRotatePass()); // ??? O3 pipeline does this before vectorization and without it it won't vectorize I DONT KNOW WHY
+    LPM.addPass(IndVarSimplifyPass()); // gets rid of sects
+    LPM.addPass(LICMPass(LICMOptions())); // improves performance and simplifies work for vectorization by hoisting globals loads
+    FPM.addPass(createFunctionToLoopPassAdaptor(std::move(LPM), true));
+
+    // without the following line loop won't vectorize
+    // as I can see from LLVM IR diffs with and without it, InstCombine does a lot of IR canonicalization
+    // probably LoopVectorize pass relies on IR being canonical
+    FPM.addPass(InstCombinePass());
+
+    FPM.addPass(LoopVectorizePass());
 
     MPM.addPass(createModuleToFunctionPassAdaptor(std::move(FPM)));
   }
