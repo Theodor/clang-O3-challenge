@@ -125,11 +125,12 @@ bool Optimizer::optimizeIR() {
 
     // sum_2: Let's try unswitch loops:
     LoopPassManager LPM2;
-    LPM2.addPass(SimpleLoopUnswitchPass());
+    LPM2.addPass(SimpleLoopUnswitchPass(true, true));
     FPM.addPass(createFunctionToLoopPassAdaptor(std::move(LPM2), true));
 
     FPM.addPass(LoopVectorizePass());
 
+    MPM.addPass(createModuleToPostOrderCGSCCPassAdaptor(InlinerPass()));
     MPM.addPass(createModuleToFunctionPassAdaptor(std::move(FPM)));
   }
   MPM.addPass(VerifierPass());
