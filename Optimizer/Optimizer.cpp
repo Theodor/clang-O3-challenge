@@ -37,6 +37,10 @@
 #include <llvm/Transforms/Utils/LoopSimplify.h>
 #include <llvm/Transforms/Scalar/LICM.h>
 
+#include "llvm/Transforms/Scalar/IndVarSimplify.h"
+#include "llvm/Transforms/Scalar/LICM.h"
+#include "llvm/Transforms/Scalar/EarlyCSE.h"
+
 #include <optional>
 #include <string>
 
@@ -104,12 +108,51 @@ bool Optimizer::optimizeIR() {
     }
   } else {
     /// TODO: Extend pipeline here (extend \c MPM).
-    FunctionPassManager FPM;
-    FPM.addPass(SROAPass(SROAOptions::ModifyCFG));
-    FPM.addPass(InstCombinePass());
-    FPM.addPass(SinkingPass());
+    
+      // cleaning
+      FunctionPassManager FirstFPM;
+      FirstFPM.addPass(SROAPass(SROAOptions::ModifyCFG));
+      FirstFPM.addPass(InstCombinePass());
+      FirstFPM.addPass(SimplifyCFGPass());
+      MPM.addPass(createModuleToFunctionPassAdaptor(std::move(FirstFPM)));
+    }
 
-    MPM.addPass(createModuleToFunctionPassAdaptor(std::move(FPM)));
+    {
+      CGSCCPassManager CGPM;
+      CGPM.addPass(PostOrderFunctionAttrsPass());
+      CGPM.addPass(InlinerPass());
+      MPM.addPass(createModuleToPostOrderCGSCCPassAdaptor(std::move(CGPM)));
+    }
+
+    {
+      FunctionPassManager MainFPM;
+
+      // cleaning
+      MainFPM.addPass(SROAPass(SROAOptions::ModifyCFG));
+      MainFPM.addPass(InstCombinePass());
+      MainFPM.addPass(SimplifyCFGPass());
+
+      // Loop preparation
+      MainFPM.addPass(LoopSimplifyPass());
+      MainFPM.addPass(createFunctionToLoopPassAdaptor(LoopRotatePass()));
+      MainFPM.addPass(createFunctionToLoopPassAdaptor(LICMPass(LICMOptions()), true)); 
+      MainFPM.addPass(createFunctionToLoopPassAdaptor(SimpleLoopUnswitchPass(true)));
+      MainFPM.addPass(createFunctionToLoopPassAdaptor(IndVarSimplifyPass()));
+      
+      // cleaning
+      MainFPM.addPass(LoopSimplifyPass());
+      MainFPM.addPass(InstCombinePass());
+      MainFPM.addPass(SimplifyCFGPass());
+      MainFPM.addPass(createFunctionToLoopPassAdaptor(LoopDeletionPass()));
+
+      // vectorization
+      MainFPM.addPass(LoopVectorizePass());
+      MainFPM.addPass(SLPVectorizerPass());
+      MainFPM.addPass(VectorCombinePass());
+
+      // cleaning
+      MainFPM.addPass(InstCombinePass());
+      MainFPM.addPass(SimplifyCFGPass());
   }
   MPM.addPass(VerifierPass());
 
