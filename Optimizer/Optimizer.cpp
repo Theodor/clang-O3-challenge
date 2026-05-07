@@ -106,6 +106,7 @@ bool Optimizer::optimizeIR() {
     FunctionPassManager FPM;
     FPM.addPass(SROAPass(SROAOptions::ModifyCFG));
     FPM.addPass(SinkingPass());
+
     // In a for-loop, multiple sign-extend of the same value, so I decided to try to add GVN
     FPM.addPass(GVNPass()); // this increased performance (ops/sec) approx. by 30% under my conditions: 6427 > 8370
 
@@ -119,6 +120,13 @@ bool Optimizer::optimizeIR() {
     // as I can see from LLVM IR diffs with and without it, InstCombine does a lot of IR canonicalization
     // probably LoopVectorize pass relies on IR being canonical
     FPM.addPass(InstCombinePass());
+    // sum_2: I added this because IR was hard to read, but apparently it improved situation a lot
+    FPM.addPass(SimplifyCFGPass());
+
+    // sum_2: Let's try unswitch loops:
+    LoopPassManager LPM2;
+    LPM2.addPass(SimpleLoopUnswitchPass());
+    FPM.addPass(createFunctionToLoopPassAdaptor(std::move(LPM2), true));
 
     FPM.addPass(LoopVectorizePass());
 
