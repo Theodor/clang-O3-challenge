@@ -128,7 +128,7 @@ bool Optimizer::optimizeIR() {
   if (DumpIR) {
     if (O3 && !dumpIR("opt-O3"))
       return false;
-    else if (!dumpIR("opt"))
+    if (!O3 && !dumpIR("opt"))
       return false;
   }
   return true;
